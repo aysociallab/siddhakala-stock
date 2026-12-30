@@ -283,6 +283,34 @@
       accent-color: var(--primary);
       cursor: pointer;
     }
+    .seva-chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .seva-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 18px;
+      border: 1px solid #D6D3D1;
+      background: #fff;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .seva-chip input[type="checkbox"] {
+      display: none;
+    }
+    .seva-chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
     .subloc-pill {
       display: inline-block;
       background: #FEF3C7;
@@ -414,7 +442,7 @@
       <div class="brand">
         <div class="brand-icon">ॐ</div>
         <div>
-          <h1 id="txtAppTitle">Siddhakala Bhajani Mandal, Worli</h1>
+          <h1 id="txtAppTitle">सिद्धकला भजनी मंडळ, वरळी</h1>
           <p id="txtAppSub">Stock & Sevekari Tracker</p>
         </div>
       </div>
@@ -509,8 +537,8 @@
       <div id="locationsList"></div>
 
       <div class="section-title" style="margin-top:18px;">
-        <span data-i18n="volTitle">Sevekaris (Volunteers)</span>
-        <button class="btn btn-primary btn-sm" onclick="openAddVolunteerModal()" data-i18n="btnAddVol">+ Volunteer</button>
+        <span data-i18n="volTitle">सेवेकरी</span>
+        <button class="btn btn-primary btn-sm" onclick="openAddVolunteerModal()" data-i18n="btnAddVol">+ सेवेकरी</button>
       </div>
       <div id="volunteersList"></div>
 
@@ -787,12 +815,16 @@
         <button class="close-btn" onclick="closeModal('volModal')">×</button>
       </div>
       <input type="hidden" id="editVolId" />
-      <label>Volunteer Name *</label>
-      <input type="text" id="volName" placeholder="e.g., Milind Sawant" />
-      <label>Mobile Number</label>
-      <input type="tel" id="volPhone" placeholder="e.g., 98200 11223" />
-      <label>Role / Responsibility (optional)</label>
-      <input type="text" id="volRole" placeholder="e.g., Audio Setup, Key-Holder, Transport" />
+      <label>सेवेकरी नाव *</label>
+      <input type="text" id="volName" placeholder="उदा. मिलिंद सावंत" />
+      <label>मोबाईल नंबर</label>
+      <input type="tel" id="volPhone" placeholder="उदा. 98200 11223" />
+      <label>ठिकाण (ऐच्छिक / Not mandatory)</label>
+      <select id="volLocId">
+        <option value="">-- ठिकाण निवडा (ऐच्छिक) --</option>
+      </select>
+      <label>सेवा (एकापेक्षा जास्त निवडू शकता) *</label>
+      <div id="volSevaChips" class="seva-chip-grid"></div>
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveVolunteer()">Save Volunteer</button>
     </div>
   </div>
@@ -830,7 +862,7 @@
 
     const i18n = {
       en: {
-        appTitle: "Siddhakala Bhajani Mandal, Worli",
+        appTitle: "सिद्धकला भजनी मंडळ, वरळी",
         appSub: "Stock & Sevekari Tracker",
         totalItems: "Total Stock Items",
         misplacedItems: "Misplaced / Out",
@@ -849,8 +881,8 @@
         fRented: "Rented",
         locHierarchy: "Storage Locations & Key Holders",
         btnAddLoc: "+ Location",
-        volTitle: "Sevekaris (Volunteers)",
-        btnAddVol: "+ Volunteer",
+        volTitle: "सेवेकरी",
+        btnAddVol: "+ सेवेकरी",
         kitsTitle: "Reusable Kits (One-Tap Pick List)",
         addInstructionTitle: "Add Special Instruction / Care Note",
         allInstructions: "All Special Instructions",
@@ -1162,6 +1194,12 @@
         expItem.innerHTML = `<option value="">All Items</option>` + uniqItems.map(i => `<option value="${i.name.replace(/"/g, '&quot;')}">${i.name} (${i.code})</option>`).join("");
         if (prev && uniqItems.some(i => i.name === prev)) expItem.value = prev;
       }
+      const volLoc = document.getElementById("volLocId");
+      if (volLoc) {
+        const prev = volLoc.value;
+        volLoc.innerHTML = `<option value="">-- ठिकाण निवडा (ऐच्छिक) --</option>` + opts;
+        if (prev && db.locations.some(l => l.id === prev)) volLoc.value = prev;
+      }
       updateExportPreview();
     }
 
@@ -1255,19 +1293,24 @@
         `;
       }).join("") || `<div class="card" style="text-align:center; color:var(--muted);">No matching primary location found.</div>`;
 
-      document.getElementById("volunteersList").innerHTML = (db.volunteers || []).map(v => `
+      document.getElementById("volunteersList").innerHTML = (db.volunteers || []).map(v => {
+        const sevaLabel = Array.isArray(v.sevas) ? v.sevas.join(", ") : (v.seva || v.role || "");
+        const locLabel = v.locId ? locName(v.locId) : "";
+        return `
         <div class="card">
           <strong style="font-size:14px;">🙏 ${v.name}</strong>
           <div class="meta-row">
-            ${v.phone ? `<div><strong>Phone:</strong> <a href="tel:${v.phone}" style="color:var(--primary); font-weight:600;">${v.phone}</a></div>` : ""}
-            ${v.role ? `<div><strong>Role:</strong> ${v.role}</div>` : ""}
+            ${sevaLabel ? `<div><strong>सेवा:</strong> ${sevaLabel}</div>` : ""}
+            ${v.phone ? `<div><strong>मोबाईल:</strong> <a href="tel:${v.phone}" style="color:var(--primary); font-weight:600;">${v.phone}</a></div>` : ""}
+            ${locLabel ? `<div><strong>ठिकाण:</strong> ${locLabel}</div>` : ""}
           </div>
           <div class="btn-row">
             <button class="btn btn-soft btn-sm" onclick="openEditVolunteerModal('${v.id}')">Edit</button>
             <button class="btn btn-danger btn-sm" onclick="deleteVolunteer('${v.id}')">Delete</button>
           </div>
         </div>
-      `).join("") || `<div class="card" style="text-align:center; color:var(--muted);">No volunteers added yet.</div>`;
+      `;
+      }).join("") || `<div class="card" style="text-align:center; color:var(--muted);">कोणतेही सेवेकरी नोंदवलेले नाहीत.</div>`;
 
       document.getElementById("kitsList").innerHTML = db.kits.map(k => `
         <div class="card">
@@ -1662,32 +1705,79 @@
       showToast("Location deleted");
     }
 
+    const SEVA_OPTIONS = [
+      "गायन", "तबला", "पेटी", "इलेक्ट्रिक", "मंडप",
+      "स्पीकर", "ड्राइविंग", "रांगोळी", "प्रसाद बनवणे", "हजेरी", "इतर"
+    ];
+
+    function renderVolSevaChips(selectedList = []) {
+      const wrap = document.getElementById("volSevaChips");
+      if (!wrap) return;
+      const selSet = new Set(selectedList);
+      wrap.innerHTML = SEVA_OPTIONS.map(s => {
+        const active = selSet.has(s);
+        return `
+          <label class="seva-chip ${active ? "active" : ""}" style="margin:0;">
+            <input type="checkbox" value="${s}" ${active ? "checked" : ""} onchange="toggleVolSevaChip(this)" />
+            <span>${s}</span>
+          </label>
+        `;
+      }).join("");
+    }
+
+    function toggleVolSevaChip(cb) {
+      const lbl = cb.closest(".seva-chip");
+      if (lbl) lbl.classList.toggle("active", cb.checked);
+    }
+
+    function getSelectedVolSevas() {
+      const wrap = document.getElementById("volSevaChips");
+      if (!wrap) return [];
+      return [...wrap.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.value);
+    }
+
     function openAddVolunteerModal() {
-      document.getElementById("volModalTitle").textContent = "Add Sevekari (Volunteer)";
+      populateLocSelects();
+      document.getElementById("volModalTitle").textContent = "सेवेकरी जोडा";
       document.getElementById("editVolId").value = "";
-      ["volName","volPhone","volRole"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("volName").value = "";
+      document.getElementById("volPhone").value = "";
+      document.getElementById("volLocId").value = "";
+      renderVolSevaChips(["गायन"]);
       openModal("volModal");
     }
     function openEditVolunteerModal(id) {
       const v = (db.volunteers || []).find(x => x.id === id);
       if (!v) return;
-      document.getElementById("volModalTitle").textContent = "Edit Sevekari (Volunteer)";
+      populateLocSelects();
+      document.getElementById("volModalTitle").textContent = "सेवेकरी माहिती बदला";
       document.getElementById("editVolId").value = v.id;
       document.getElementById("volName").value = v.name || "";
       document.getElementById("volPhone").value = v.phone || "";
-      document.getElementById("volRole").value = v.role || "";
+      document.getElementById("volLocId").value = v.locId || "";
+      const existingSevas = Array.isArray(v.sevas)
+        ? v.sevas
+        : (v.seva || v.role || "इतर").split(",").map(s => s.trim()).filter(Boolean);
+      renderVolSevaChips(existingSevas.length ? existingSevas : ["इतर"]);
       openModal("volModal");
     }
     function saveVolunteer() {
       const name = document.getElementById("volName").value.trim();
-      if (!name) { showToast("Enter Volunteer Name"); return; }
+      if (!name) { showToast("सेवेकरी नाव लिहा"); return; }
+      const sevas = getSelectedVolSevas();
+      if (!sevas.length) { showToast("किमान एक सेवा निवडा"); return; }
       if (!Array.isArray(db.volunteers)) db.volunteers = [];
       const editId = document.getElementById("editVolId").value;
+      const locVal = document.getElementById("volLocId").value;
+      const sevaText = sevas.join(", ");
       const payload = {
         id: editId || "VOL-" + Date.now(),
         name,
         phone: document.getElementById("volPhone").value.trim(),
-        role: document.getElementById("volRole").value.trim()
+        locId: locVal,
+        sevas,
+        seva: sevaText,
+        role: sevaText
       };
       if (editId) {
         const idx = db.volunteers.findIndex(x => x.id === editId);
@@ -1779,7 +1869,7 @@
 
     function shareWhatsAppSummary() {
       const misplaced = db.items.filter(i => i.homeLoc !== i.currLoc);
-      let msg = `*Siddhakala Bhajani Mandal, Worli — Stock Summary*\nTotal Items: ${db.items.length}\nMisplaced / Away: ${misplaced.length}\n`;
+      let msg = `*सिद्धकला भजनी मंडळ, वरळी — Stock Summary*\nTotal Items: ${db.items.length}\nMisplaced / Away: ${misplaced.length}\n`;
       if (misplaced.length) {
         msg += `\n*Items Away From Home Location:*\n`;
         misplaced.forEach(i => {
@@ -1846,7 +1936,7 @@
       }
       const locId = document.getElementById("exportLocFilter").value;
       const itemName = document.getElementById("exportItemFilter").value;
-      let msg = `*Siddhakala Bhajani Mandal, Worli — Stock Report*\n`;
+      let msg = `*सिद्धकला भजनी मंडळ, वरळी — Stock Report*\n`;
       if (locId) msg += `Location: ${locName(locId)}\n`;
       if (itemName) msg += `Item: ${itemName}\n`;
       msg += `Total Items: ${list.length}\n\n`;
