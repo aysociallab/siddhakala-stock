@@ -693,6 +693,17 @@
       </div>
       <input type="hidden" id="moveItemId" />
       <div id="moveItemLabel" style="font-weight:700; font-size:14px; color:var(--primary); margin-bottom:6px;"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label>Available Qty</label>
+          <input type="text" id="mAvailQty" readonly style="background:#F5F5F4; font-weight:700;" />
+        </div>
+        <div>
+          <label>Transfer Qty *</label>
+          <input type="number" id="mTransferQty" min="1" value="1" />
+        </div>
+      </div>
+      <div id="mPartHint" style="font-size:11.5px; color:var(--muted); margin-top:4px;"></div>
       <label>New Location (Transfer To)</label>
       <select id="mNewLoc"></select>
       <label>New Sub-Location (Box / Cupboard No., e.g. PC Kapat 1)</label>
@@ -950,7 +961,8 @@
 
     const SYNC_URL_KEY = "siddhakala_sheet_url_v1";
     const AUTO_SYNC_KEY = "siddhakala_auto_sync_v1";
-    let sheetUrl = localStorage.getItem(SYNC_URL_KEY) || "https://script.google.com/macros/s/AKfycbzCBBdq-RnQv6OAfJF-8pnM0rr8BYbR5618YND_GBjK81fo_iga8oW0MpLQ00Zcp8-W/exec";
+    const DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbzCBBdq-RnQv6OAfJF-8pnM0rr8BYbR5618YND_GBjK81fo_iga8oW0MpLQ00Zcp8-W/exec";
+    let sheetUrl = localStorage.getItem(SYNC_URL_KEY) || DEFAULT_SHEET_URL;
     let autoSyncEnabled = localStorage.getItem(AUTO_SYNC_KEY) !== "false";
     let isSyncing = false;
     let lastSyncedAt = "";
@@ -1490,8 +1502,16 @@
     function openMoveModal(id) {
       const i = db.items.find(x => x.id === id);
       if (!i) return;
+      const avail = Math.max(0, Number(i.qty) || 0);
       document.getElementById("moveItemId").value = i.id;
       document.getElementById("moveItemLabel").textContent = `${i.name} (${i.code})`;
+      document.getElementById("mAvailQty").value = `${avail} ${i.mode === "Serialized" ? "unit(s)" : "qty"}`;
+      const tInput = document.getElementById("mTransferQty");
+      tInput.max = avail > 0 ? avail : 1;
+      tInput.value = avail > 0 ? avail : 1;
+      document.getElementById("mPartHint").textContent = avail > 1
+        ? "Tip: Enter a smaller number (e.g. 5 of 15) to split and move only part of the stock."
+        : "";
       document.getElementById("mNewLoc").value = i.currLoc;
       document.getElementById("mNewSubLoc").value = i.currSubLoc || "";
       document.getElementById("mCondition").value = i.condition;
@@ -1505,24 +1525,70 @@
       const sevekari = document.getElementById("mSevekari").value.trim();
       if (!sevekari) { showToast("Please enter Sevekari name"); return; }
       const item = db.items.find(x => x.id === id);
+      if (!item) return;
+      const avail = Math.max(0, Number(item.qty) || 0);
+      const transferQty = parseInt(document.getElementById("mTransferQty").value, 10);
+      if (!transferQty || transferQty < 1) { showToast("Enter a valid transfer quantity"); return; }
+      if (avail > 0 && transferQty > avail) { showToast(`Cannot transfer more than available (${avail})`); return; }
+
       const newLoc = document.getElementById("mNewLoc").value;
       const newSub = document.getElementById("mNewSubLoc").value.trim();
       const cond = document.getElementById("mCondition").value;
       const note = document.getElementById("mNote").value.trim();
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-      item.currLoc = newLoc;
-      item.currSubLoc = newSub;
-      item.condition = cond;
-      item.lastBy = sevekari;
-      item.updatedAt = today;
-      db.logs.unshift({
-        text: `${sevekari} arranged ${item.name} → ${locName(newLoc)}${newSub ? " [" + newSub + "]" : ""}${note ? " (" + note + ")" : ""}`,
-        time: today
-      });
+
+      const isPartial = avail > 0 && transferQty < avail;
+      if (isPartial) {
+        const remaining = avail - transferQty;
+        item.qty = remaining;
+        item.lastBy = sevekari;
+        item.updatedAt = today;
+
+        // Merge into an existing record at same destination + sub-location if matching code/owner, otherwise create split record
+        const existingDest = db.items.find(x =>
+          x.id !== item.id &&
+          x.code === item.code &&
+          x.owner === item.owner &&
+          x.currLoc === newLoc &&
+          (x.currSubLoc || "") === newSub
+        );
+        if (existingDest) {
+          existingDest.qty = (Number(existingDest.qty) || 0) + transferQty;
+          existingDest.condition = cond;
+          existingDest.lastBy = sevekari;
+          existingDest.updatedAt = today;
+        } else {
+          db.items.unshift({
+            ...item,
+            id: "ITM-" + Date.now(),
+            qty: transferQty,
+            currLoc: newLoc,
+            currSubLoc: newSub,
+            condition: cond,
+            lastBy: sevekari,
+            updatedAt: today
+          });
+        }
+        db.logs.unshift({
+          text: `${sevekari} transferred ${transferQty} of ${avail} ${item.name} (${item.code}) → ${locName(newLoc)}${newSub ? " [" + newSub + "]" : ""} (${remaining} left at old spot)${note ? " (" + note + ")" : ""}`,
+          time: today
+        });
+      } else {
+        item.currLoc = newLoc;
+        item.currSubLoc = newSub;
+        item.condition = cond;
+        item.lastBy = sevekari;
+        item.updatedAt = today;
+        db.logs.unshift({
+          text: `${sevekari} transferred ${transferQty} ${item.name} (${item.code}) → ${locName(newLoc)}${newSub ? " [" + newSub + "]" : ""}${note ? " (" + note + ")" : ""}`,
+          time: today
+        });
+      }
+
       saveDB();
       closeModal("moveModal");
       renderAll();
-      showToast("Location & Sevekari logged!");
+      showToast(isPartial ? `Transferred ${transferQty} unit(s)!` : "Location & Sevekari logged!");
     }
 
     function deleteItem(id) {
