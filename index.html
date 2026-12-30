@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#C2410C" />
-  <title>Siddhakala Bhajini Mandal — Stock & Seva App</title>
+  <title>Siddhakala Bhajani Mandal, Worli — Stock & Seva App</title>
   <style>
     :root {
       --primary: #C2410C;
@@ -414,7 +414,7 @@
       <div class="brand">
         <div class="brand-icon">ॐ</div>
         <div>
-          <h1 id="txtAppTitle">Siddhakala Bhajini Mandal</h1>
+          <h1 id="txtAppTitle">Siddhakala Bhajani Mandal, Worli</h1>
           <p id="txtAppSub">Stock & Sevekari Tracker</p>
         </div>
       </div>
@@ -497,6 +497,7 @@
         <span data-i18n="locHierarchy">Storage Locations & Key Holders</span>
         <button class="btn btn-primary btn-sm" onclick="openAddLocationModal()" data-i18n="btnAddLoc">+ Location</button>
       </div>
+      <input type="text" class="search-bar" id="locSearch" placeholder="Search primary location (e.g., Police Camp)..." oninput="renderLocations()" />
       <!-- Feature 2 & 4: View All Items at a Location + Bulk Transfer -->
       <div class="card" style="border:1.5px solid #FED7AA; background:#FFFBEB; margin-bottom:12px;">
         <div style="font-weight:700; font-size:13.5px; color:#9A3412; margin-bottom:6px;">🔍 View Items at a Location & Bulk Transfer</div>
@@ -741,12 +742,10 @@
         <button class="close-btn" onclick="closeModal('locModal')">×</button>
       </div>
       <input type="hidden" id="editLocId" />
-      <label>Site / Address *</label>
-      <input type="text" id="lSite" placeholder="e.g., Main Temple Basement" />
-      <label>Room / Zone</label>
-      <input type="text" id="lRoom" placeholder="e.g., Mezzanine Loft" />
-      <label>Container / Rack / Slot</label>
-      <input type="text" id="lSlot" placeholder="e.g., Steel Cupboard B - Shelf 2" />
+      <label>Primary Location *</label>
+      <input type="text" id="lSite" placeholder="e.g., Police Camp" />
+      <label>Storage (Optional)</label>
+      <input type="text" id="lStorage" placeholder="e.g., PC Kapat 1" />
       <label>Key-Holder / Contact Sevekari</label>
       <input type="text" id="lKeyHolder" placeholder="Name & Mobile" />
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveLocation()">Save Location</button>
@@ -831,7 +830,7 @@
 
     const i18n = {
       en: {
-        appTitle: "Siddhakala Bhajini Mandal",
+        appTitle: "Siddhakala Bhajani Mandal, Worli",
         appSub: "Stock & Sevekari Tracker",
         totalItems: "Total Stock Items",
         misplacedItems: "Misplaced / Out",
@@ -865,7 +864,7 @@
         navVendors: "Vendors"
       },
       mr: {
-        appTitle: "सिद्धकला भजनी मंडळ",
+        appTitle: "सिद्धकला भजनी मंडळ, वरळी",
         appSub: "साहित्य व सेवेकरी नोंद",
         totalItems: "एकूण साहित्य",
         misplacedItems: "इतर ठिकाणी / बाहेर",
@@ -1101,7 +1100,11 @@
 
     function locName(id) {
       const l = db.locations.find(x => x.id === id);
-      return l ? `${l.site} • ${l.room} (${l.slot})` : "Unknown Location";
+      return l ? l.site : "Unknown Location";
+    }
+    function locStorage(id) {
+      const l = db.locations.find(x => x.id === id);
+      return l ? (l.storage || l.slot || "") : "";
     }
 
     function toggleLang() {
@@ -1135,7 +1138,7 @@
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
     function populateLocSelects() {
-      const opts = db.locations.map(l => `<option value="${l.id}">${l.site} — ${l.slot}</option>`).join("");
+      const opts = db.locations.map(l => `<option value="${l.id}">${l.site}</option>`).join("");
       ["fHomeLoc", "fCurrLoc", "mNewLoc", "bmNewLoc"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = opts;
@@ -1228,8 +1231,11 @@
     }
 
     function renderLocations() {
-      document.getElementById("locationsList").innerHTML = db.locations.map(l => {
+      const lq = (document.getElementById("locSearch") ? document.getElementById("locSearch").value : "").trim().toLowerCase();
+      const filteredLocs = db.locations.filter(l => !lq || (l.site || "").toLowerCase().includes(lq));
+      document.getElementById("locationsList").innerHTML = filteredLocs.map(l => {
         const count = db.items.filter(i => i.currLoc === l.id).length;
+        const storageName = l.storage || l.slot || "";
         return `
           <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1237,9 +1243,8 @@
               <span class="badge b-owned">${count} item(s)</span>
             </div>
             <div class="meta-row">
-              <div><strong>Room / Zone:</strong> ${l.room}</div>
-              <div><strong>Rack / Slot:</strong> ${l.slot}</div>
-              <div><strong>Key-Holder:</strong> ${l.keyHolder}</div>
+              ${storageName ? `<div><strong>Storage:</strong> ${storageName}</div>` : ""}
+              <div><strong>Key-Holder:</strong> ${l.keyHolder || "Open / Mandal"}</div>
             </div>
             <div class="btn-row">
               <button class="btn btn-primary btn-sm" onclick="viewItemsAtLocation('${l.id}')">View Items (${count})</button>
@@ -1248,7 +1253,7 @@
             </div>
           </div>
         `;
-      }).join("");
+      }).join("") || `<div class="card" style="text-align:center; color:var(--muted);">No matching primary location found.</div>`;
 
       document.getElementById("volunteersList").innerHTML = (db.volunteers || []).map(v => `
         <div class="card">
@@ -1603,31 +1608,32 @@
     }
 
     function openAddLocationModal() {
-      document.getElementById("locModalTitle").textContent = "Add Storage Location";
+      document.getElementById("locModalTitle").textContent = "Add Primary Location";
       document.getElementById("editLocId").value = "";
-      ["lSite","lRoom","lSlot","lKeyHolder"].forEach(id => document.getElementById(id).value = "");
+      ["lSite","lStorage","lKeyHolder"].forEach(id => document.getElementById(id).value = "");
       openModal("locModal");
     }
     function openEditLocationModal(id) {
       const l = db.locations.find(x => x.id === id);
       if (!l) return;
-      document.getElementById("locModalTitle").textContent = "Edit Storage Location";
+      document.getElementById("locModalTitle").textContent = "Edit Primary Location";
       document.getElementById("editLocId").value = l.id;
       document.getElementById("lSite").value = l.site || "";
-      document.getElementById("lRoom").value = l.room || "";
-      document.getElementById("lSlot").value = l.slot || "";
+      document.getElementById("lStorage").value = l.storage || l.slot || "";
       document.getElementById("lKeyHolder").value = l.keyHolder || "";
       openModal("locModal");
     }
     function saveLocation() {
       const site = document.getElementById("lSite").value.trim();
-      if (!site) { showToast("Enter Site / Address"); return; }
+      if (!site) { showToast("Enter Primary Location"); return; }
       const editId = document.getElementById("editLocId").value;
+      const storageVal = document.getElementById("lStorage").value.trim();
       const payload = {
         id: editId || "LOC-" + Date.now(),
         site,
-        room: document.getElementById("lRoom").value.trim() || "Main Room",
-        slot: document.getElementById("lSlot").value.trim() || "Rack 1",
+        room: "",
+        slot: storageVal,
+        storage: storageVal,
         keyHolder: document.getElementById("lKeyHolder").value.trim() || "Open / Mandal"
       };
       if (editId) {
@@ -1773,7 +1779,7 @@
 
     function shareWhatsAppSummary() {
       const misplaced = db.items.filter(i => i.homeLoc !== i.currLoc);
-      let msg = `*Siddhakala Bhajini Mandal — Stock Summary*\nTotal Items: ${db.items.length}\nMisplaced / Away: ${misplaced.length}\n`;
+      let msg = `*Siddhakala Bhajani Mandal, Worli — Stock Summary*\nTotal Items: ${db.items.length}\nMisplaced / Away: ${misplaced.length}\n`;
       if (misplaced.length) {
         msg += `\n*Items Away From Home Location:*\n`;
         misplaced.forEach(i => {
@@ -1840,7 +1846,7 @@
       }
       const locId = document.getElementById("exportLocFilter").value;
       const itemName = document.getElementById("exportItemFilter").value;
-      let msg = `*Siddhakala Bhajini Mandal — Stock Report*\n`;
+      let msg = `*Siddhakala Bhajani Mandal, Worli — Stock Report*\n`;
       if (locId) msg += `Location: ${locName(locId)}\n`;
       if (itemName) msg += `Item: ${itemName}\n`;
       msg += `Total Items: ${list.length}\n\n`;
