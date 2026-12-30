@@ -253,6 +253,47 @@
     .btn-soft { background: #F5F5F4; color: var(--text); border: 1px solid var(--border); }
     .btn-full { width: 100%; justify-content: center; padding: 11px; font-size: 14px; }
     .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 8px; }
+    .btn-danger { background: var(--red-bg); color: var(--red); border: 1px solid #FECACA; }
+    .bulk-bar {
+      background: #FFF7ED;
+      border: 1.5px solid var(--primary);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .loc-item-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      margin-bottom: 8px;
+    }
+    .loc-item-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .subloc-pill {
+      display: inline-block;
+      background: #FEF3C7;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+      border-radius: 8px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
 
     /* Forms */
     label {
@@ -433,7 +474,11 @@
 
     <!-- 2. STOCK / INVENTORY -->
     <section id="tab-stock" class="tab-view">
-      <input type="text" class="search-bar" id="stockSearch" placeholder="Search item, Marathi alias, code, or location..." oninput="renderStock()" />
+      <div class="card" style="background:#FFF7ED; border-color:#FED7AA; padding:10px 12px; margin-bottom:10px;">
+        <div style="font-size:12px; font-weight:700; color:#9A3412; margin-bottom:4px;">⚡ Quick Search & Transfer</div>
+        <div style="font-size:11.5px; color:#7C2D12;">Type any item name, code, or cupboard (e.g. <em>PC Kapat 1</em>) to see its exact location and tap <strong>Transfer</strong>.</div>
+      </div>
+      <input type="text" class="search-bar" id="stockSearch" placeholder="Search item, Marathi alias, code, cupboard, or location..." oninput="renderStock()" />
       <div class="filter-pills" id="stockFilters">
         <button class="pill active" onclick="setFilter('all', this)" data-i18n="fAll">All</button>
         <button class="pill" onclick="setFilter('misplaced', this)" data-i18n="fMisplaced">⚠ Misplaced / Out</button>
@@ -454,7 +499,21 @@
         <span data-i18n="locHierarchy">Storage Locations & Key Holders</span>
         <button class="btn btn-primary btn-sm" onclick="openAddLocationModal()" data-i18n="btnAddLoc">+ Location</button>
       </div>
+      <!-- Feature 2 & 4: View All Items at a Location + Bulk Transfer -->
+      <div class="card" style="border:1.5px solid #FED7AA; background:#FFFBEB; margin-bottom:12px;">
+        <div style="font-weight:700; font-size:13.5px; color:#9A3412; margin-bottom:6px;">🔍 View Items at a Location & Bulk Transfer</div>
+        <label style="margin-top:2px;">Select Location</label>
+        <select id="locViewerSelect" onchange="renderLocationViewer()"></select>
+        <div id="locViewerContainer" style="margin-top:10px;"></div>
+      </div>
+
       <div id="locationsList"></div>
+
+      <div class="section-title" style="margin-top:18px;">
+        <span data-i18n="volTitle">Sevekaris (Volunteers)</span>
+        <button class="btn btn-primary btn-sm" onclick="openAddVolunteerModal()" data-i18n="btnAddVol">+ Volunteer</button>
+      </div>
+      <div id="volunteersList"></div>
 
       <div class="section-title" style="margin-top:18px;">
         <span data-i18n="kitsTitle">Reusable Kits (One-Tap Pick List)</span>
@@ -613,8 +672,12 @@
       <input type="text" id="fSpecs" placeholder="e.g., 12x8 ft Saffron, XLR 10m..." />
       <label>Assigned (Home) Location</label>
       <select id="fHomeLoc"></select>
+      <label>Home Sub-Location (Box / Cupboard No.)</label>
+      <input type="text" id="fHomeSubLoc" placeholder="e.g., PC Kapat 1 / Shelf 2" />
       <label>Current Physical Location</label>
       <select id="fCurrLoc"></select>
+      <label>Current Sub-Location (Box / Cupboard No., e.g. PC Kapat 1)</label>
+      <input type="text" id="fCurrSubLoc" placeholder="e.g., PC Kapat 1 / Blue Box #2" />
       <label>Sevekari Responsible (Arranged / Stored by) *</label>
       <input type="text" id="fSevekari" placeholder="Enter volunteer name" />
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveItem()">Save Stock Item</button>
@@ -630,8 +693,10 @@
       </div>
       <input type="hidden" id="moveItemId" />
       <div id="moveItemLabel" style="font-weight:700; font-size:14px; color:var(--primary); margin-bottom:6px;"></div>
-      <label>New Current Physical Location</label>
+      <label>New Location (Transfer To)</label>
       <select id="mNewLoc"></select>
+      <label>New Sub-Location (Box / Cupboard No., e.g. PC Kapat 1)</label>
+      <input type="text" id="mNewSubLoc" placeholder="e.g., PC Kapat 1 / Box #4" />
       <label>Condition After Check</label>
       <select id="mCondition">
         <option>Ready / Good</option>
@@ -647,13 +712,34 @@
     </div>
   </div>
 
-  <!-- Modal: Add Location -->
+  <!-- Modal: Bulk Transfer Selected Items -->
+  <div class="modal-backdrop" id="bulkMoveModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>Transfer Selected Items</h3>
+        <button class="close-btn" onclick="closeModal('bulkMoveModal')">×</button>
+      </div>
+      <div id="bulkMoveSummary" style="font-size:13px; font-weight:700; color:var(--primary); margin-bottom:8px;"></div>
+      <label>Transfer To Location *</label>
+      <select id="bmNewLoc"></select>
+      <label>New Sub-Location (Box / Cupboard No., optional)</label>
+      <input type="text" id="bmNewSubLoc" placeholder="e.g., PC Kapat 1 (leave blank to keep each item's current sub-location)" />
+      <label>Sevekari Name (Who transferred these?) *</label>
+      <input type="text" id="bmSevekari" placeholder="e.g., Pradeep Joshi" />
+      <label>Quick Note (optional)</label>
+      <input type="text" id="bmNote" placeholder="e.g., Shifted after Sunday Bhajan" />
+      <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="confirmBulkMove()">Confirm Bulk Transfer</button>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Location -->
   <div class="modal-backdrop" id="locModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>Add Storage Location</h3>
+        <h3 id="locModalTitle">Add Storage Location</h3>
         <button class="close-btn" onclick="closeModal('locModal')">×</button>
       </div>
+      <input type="hidden" id="editLocId" />
       <label>Site / Address *</label>
       <input type="text" id="lSite" placeholder="e.g., Main Temple Basement" />
       <label>Room / Zone</label>
@@ -666,13 +752,14 @@
     </div>
   </div>
 
-  <!-- Modal: Add Vendor -->
+  <!-- Modal: Add / Edit Vendor -->
   <div class="modal-backdrop" id="vendorModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>Add Vendor / Supplier</h3>
+        <h3 id="vendorModalTitle">Add Vendor / Supplier</h3>
         <button class="close-btn" onclick="closeModal('vendorModal')">×</button>
       </div>
+      <input type="hidden" id="editVendorId" />
       <label>Vendor Name *</label>
       <input type="text" id="vName" placeholder="e.g., Ganesh Tent & Suppliers" />
       <label>Service Type</label>
@@ -689,6 +776,24 @@
       <label>Agreed Rate / Notes</label>
       <input type="text" id="vRate" placeholder="e.g., ₹10/chair, ₹800 tempo trip" />
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveVendor()">Save Vendor</button>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Volunteer -->
+  <div class="modal-backdrop" id="volModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="volModalTitle">Add Sevekari (Volunteer)</h3>
+        <button class="close-btn" onclick="closeModal('volModal')">×</button>
+      </div>
+      <input type="hidden" id="editVolId" />
+      <label>Volunteer Name *</label>
+      <input type="text" id="volName" placeholder="e.g., Milind Sawant" />
+      <label>Mobile Number</label>
+      <input type="tel" id="volPhone" placeholder="e.g., 98200 11223" />
+      <label>Role / Responsibility (optional)</label>
+      <input type="text" id="volRole" placeholder="e.g., Audio Setup, Key-Holder, Transport" />
+      <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveVolunteer()">Save Volunteer</button>
     </div>
   </div>
 
@@ -746,6 +851,8 @@
         fDonated: "Donated",
         locHierarchy: "Storage Locations & Key Holders",
         btnAddLoc: "+ Location",
+        volTitle: "Sevekaris (Volunteers)",
+        btnAddVol: "+ Volunteer",
         kitsTitle: "Reusable Kits (One-Tap Pick List)",
         addInstructionTitle: "Add Special Instruction / Care Note",
         allInstructions: "All Special Instructions",
@@ -780,6 +887,8 @@
         fDonated: "देणगी",
         locHierarchy: "साठवणूक ठिकाणे व चावीधारक",
         btnAddLoc: "+ ठिकाण",
+        volTitle: "सेवेकरी (स्वयंसेवक)",
+        btnAddVol: "+ सेवेकरी",
         kitsTitle: "तयार किट (झटपट यादी)",
         addInstructionTitle: "नवीन विशेष सूचना लिहा",
         allInstructions: "सर्व विशेष सूचना",
@@ -796,7 +905,7 @@
 
     const defaultData = {
       locations: [
-        { id: "LOC-1", site: "Main Temple Basement", room: "Steel Godown Room", slot: "Cupboard A – Shelf 1", keyHolder: "Milind Sawant (98200 11223)" },
+        { id: "LOC-1", site: "Main Temple Basement", room: "Steel Godown Room", slot: "PC Kapat 1", keyHolder: "Milind Sawant (98200 11223)" },
         { id: "LOC-2", site: "Mandal Office", room: "Mezzanine Loft", slot: "Blue Drum #3", keyHolder: "Sunil Deshmukh (98200 44556)" },
         { id: "LOC-3", site: "Kulkarni Niwas", room: "Under-Staircase", slot: "Pipe Rack Slot 1", keyHolder: "Rajesh Kulkarni (98200 77889)" },
         { id: "LOC-4", site: "At Event / Repair / Laundry", room: "Temporary", slot: "Outside Storage", keyHolder: "Check Sevekari Log" }
@@ -818,6 +927,12 @@
         { id: "N-1", category: "Storage & Care", text: "During monsoon, keep harmonium and XLR cables on top shelf with silica gel packs. Do not leave damp cloth inside Blue Drum #3.", author: "Sunil Deshmukh", date: "28 Dec 2026" },
         { id: "N-2", category: "Transport / Return", text: "Always count rented plastic chairs separately and take a quick photo before loading back to the vendor tempo.", author: "Pradeep Joshi", date: "27 Dec 2026" }
       ],
+      volunteers: [
+        { id: "VOL-1", name: "Milind Sawant", phone: "98200 11223", role: "Audio & Temple Basement Key-Holder" },
+        { id: "VOL-2", name: "Sunil Deshmukh", phone: "98200 44556", role: "Mandal Office Key-Holder" },
+        { id: "VOL-3", name: "Rajesh Kulkarni", phone: "98200 77889", role: "Kulkarni Niwas Storage" },
+        { id: "VOL-4", name: "Pradeep Joshi", phone: "98200 55667", role: "Transport & Chair Rentals" }
+      ],
       vendors: [
         { id: "V-1", name: "Shree Ganesh Tent & Chairs", type: "Chairs & Tables Rental", phone: "98201 33445", rate: "₹10/chair, ₹60/table" },
         { id: "V-2", name: "Omkar Tempo Services", type: "Tempo Transport", phone: "98205 66778", rate: "₹700–₹900 per local trip" },
@@ -831,6 +946,7 @@
     };
 
     let db = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultData;
+    if (!Array.isArray(db.volunteers)) db.volunteers = defaultData.volunteers;
 
     const SYNC_URL_KEY = "siddhakala_sheet_url_v1";
     const AUTO_SYNC_KEY = "siddhakala_auto_sync_v1";
@@ -940,6 +1056,7 @@
               kits: d.kits && d.kits.length ? d.kits : db.kits,
               notes: d.notes || [],
               vendors: d.vendors || [],
+              volunteers: d.volunteers && d.volunteers.length ? d.volunteers : (db.volunteers || []),
               logs: d.logs || []
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -1022,10 +1139,16 @@
 
     function populateLocSelects() {
       const opts = db.locations.map(l => `<option value="${l.id}">${l.site} — ${l.slot}</option>`).join("");
-      ["fHomeLoc", "fCurrLoc", "mNewLoc"].forEach(id => {
+      ["fHomeLoc", "fCurrLoc", "mNewLoc", "bmNewLoc"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = opts;
       });
+      const viewerSel = document.getElementById("locViewerSelect");
+      if (viewerSel) {
+        const prev = viewerSel.value;
+        viewerSel.innerHTML = `<option value="">-- Choose a location to view items --</option>` + opts;
+        if (prev && db.locations.some(l => l.id === prev)) viewerSel.value = prev;
+      }
     }
 
     function renderHome() {
@@ -1056,7 +1179,7 @@
         const isMisplaced = i.homeLoc !== i.currLoc;
         if (activeFilter === "misplaced" && !isMisplaced) return false;
         if (["Owned", "Rented", "Donated"].includes(activeFilter) && i.owner !== activeFilter) return false;
-        const blob = `${i.code} ${i.name} ${i.alias} ${i.category} ${locName(i.currLoc)} ${i.lastBy}`.toLowerCase();
+        const blob = `${i.code} ${i.name} ${i.alias} ${i.category} ${locName(i.currLoc)} ${i.currSubLoc || ""} ${i.homeSubLoc || ""} ${i.lastBy}`.toLowerCase();
         return blob.includes(q);
       });
       document.getElementById("stockCountText").textContent = `${list.length} item(s)`;
@@ -1079,13 +1202,14 @@
               ${isMisplaced ? `<span class="badge b-misplaced">⚠ Misplaced / Away</span>` : ""}
             </div>
             <div class="loc-box ${isMisplaced ? "alert" : ""}">
-              <div><strong>📍 Current:</strong> ${locName(i.currLoc)}</div>
-              <div><strong>🏠 Home:</strong> ${locName(i.homeLoc)}</div>
+              <div><strong>📍 Current:</strong> ${locName(i.currLoc)}${i.currSubLoc ? `<br><span class="subloc-pill">🗄 Box / Cupboard: ${i.currSubLoc}</span>` : ""}</div>
+              <div style="margin-top:4px;"><strong>🏠 Home:</strong> ${locName(i.homeLoc)}${i.homeSubLoc ? ` <span class="subloc-pill">🗄 ${i.homeSubLoc}</span>` : ""}</div>
             </div>
             <div class="sevekari-tag">🙏 Sevekari: <strong>${i.lastBy}</strong> (${i.updatedAt})</div>
             <div class="btn-row">
-              <button class="btn btn-primary btn-sm" onclick="openMoveModal('${i.id}')">Move / Arrange</button>
+              <button class="btn btn-primary btn-sm" onclick="openMoveModal('${i.id}')">Transfer / Move</button>
               <button class="btn btn-soft btn-sm" onclick="openEditItemModal('${i.id}')">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteItem('${i.id}')">Delete</button>
             </div>
           </div>
         `;
@@ -1106,9 +1230,28 @@
               <div><strong>Rack / Slot:</strong> ${l.slot}</div>
               <div><strong>Key-Holder:</strong> ${l.keyHolder}</div>
             </div>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" onclick="viewItemsAtLocation('${l.id}')">View Items (${count})</button>
+              <button class="btn btn-soft btn-sm" onclick="openEditLocationModal('${l.id}')">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteLocation('${l.id}')">Delete</button>
+            </div>
           </div>
         `;
       }).join("");
+
+      document.getElementById("volunteersList").innerHTML = (db.volunteers || []).map(v => `
+        <div class="card">
+          <strong style="font-size:14px;">🙏 ${v.name}</strong>
+          <div class="meta-row">
+            ${v.phone ? `<div><strong>Phone:</strong> <a href="tel:${v.phone}" style="color:var(--primary); font-weight:600;">${v.phone}</a></div>` : ""}
+            ${v.role ? `<div><strong>Role:</strong> ${v.role}</div>` : ""}
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-soft btn-sm" onclick="openEditVolunteerModal('${v.id}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteVolunteer('${v.id}')">Delete</button>
+          </div>
+        </div>
+      `).join("") || `<div class="card" style="text-align:center; color:var(--muted);">No volunteers added yet.</div>`;
 
       document.getElementById("kitsList").innerHTML = db.kits.map(k => `
         <div class="card">
@@ -1142,8 +1285,128 @@
             <div><strong>Phone:</strong> <a href="tel:${v.phone}" style="color:var(--primary); font-weight:600;">${v.phone}</a></div>
             <div><strong>Rate Card:</strong> ${v.rate}</div>
           </div>
+          <div class="btn-row">
+            <button class="btn btn-soft btn-sm" onclick="openEditVendorModal('${v.id}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteVendor('${v.id}')">Delete</button>
+          </div>
         </div>
-      `).join("");
+      `).join("") || `<div class="card" style="text-align:center; color:var(--muted);">No vendors added yet.</div>`;
+    }
+
+    let selectedBulkIds = new Set();
+
+    function viewItemsAtLocation(locId) {
+      const sel = document.getElementById("locViewerSelect");
+      if (sel) {
+        sel.value = locId;
+        selectedBulkIds.clear();
+        renderLocationViewer();
+        sel.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function toggleBulkItem(itemId, checked) {
+      if (checked) selectedBulkIds.add(itemId);
+      else selectedBulkIds.delete(itemId);
+      updateBulkBar();
+    }
+
+    function toggleSelectAllAtLocation(checked, locId) {
+      const itemsAtLoc = db.items.filter(i => i.currLoc === locId);
+      itemsAtLoc.forEach(i => {
+        if (checked) selectedBulkIds.add(i.id);
+        else selectedBulkIds.delete(i.id);
+      });
+      renderLocationViewer();
+    }
+
+    function updateBulkBar() {
+      const cnt = document.getElementById("bulkSelectedCount");
+      const btn = document.getElementById("bulkTransferBtn");
+      if (cnt) cnt.textContent = `${selectedBulkIds.size} selected`;
+      if (btn) btn.disabled = selectedBulkIds.size === 0;
+    }
+
+    function renderLocationViewer() {
+      const sel = document.getElementById("locViewerSelect");
+      const box = document.getElementById("locViewerContainer");
+      if (!sel || !box) return;
+      const locId = sel.value;
+      if (!locId) {
+        box.innerHTML = `<div style="font-size:12px; color:var(--muted);">Pick a location above to see every item stored there along with its box/cupboard details.</div>`;
+        return;
+      }
+      const itemsAtLoc = db.items.filter(i => i.currLoc === locId);
+      // Drop selections that no longer belong to this location
+      selectedBulkIds = new Set([...selectedBulkIds].filter(id => itemsAtLoc.some(i => i.id === id)));
+      if (!itemsAtLoc.length) {
+        box.innerHTML = `<div style="font-size:12.5px; color:var(--muted); padding:8px; background:#fff; border-radius:8px; text-align:center;">No items are currently stored at this location.</div>`;
+        return;
+      }
+      const allChecked = itemsAtLoc.every(i => selectedBulkIds.has(i.id));
+      box.innerHTML = `
+        <div class="bulk-bar">
+          <label style="display:flex; align-items:center; gap:6px; margin:0; font-size:12.5px; cursor:pointer;">
+            <input type="checkbox" ${allChecked ? "checked" : ""} onchange="toggleSelectAllAtLocation(this.checked, '${locId}')" style="width:16px; height:16px; accent-color:var(--primary);" />
+            Select All (${itemsAtLoc.length})
+          </label>
+          <span id="bulkSelectedCount" style="font-size:12px; font-weight:700; color:var(--primary);">${selectedBulkIds.size} selected</span>
+          <button id="bulkTransferBtn" class="btn btn-primary btn-sm" ${selectedBulkIds.size === 0 ? "disabled" : ""} onclick="openBulkMoveModal()">Transfer Selected →</button>
+        </div>
+        ${itemsAtLoc.map(i => `
+          <div class="loc-item-row">
+            <input type="checkbox" ${selectedBulkIds.has(i.id) ? "checked" : ""} onchange="toggleBulkItem('${i.id}', this.checked)" />
+            <div style="flex:1;">
+              <div style="font-weight:700; font-size:13.5px;">${i.name} <span style="font-weight:400; color:var(--muted); font-size:11.5px;">(${i.code})</span></div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">Qty: ${i.qty} • ${i.owner} • ${i.condition}</div>
+              ${i.currSubLoc ? `<span class="subloc-pill">🗄 ${i.currSubLoc}</span>` : `<span style="font-size:11px; color:#78716C; display:inline-block; margin-top:2px;">(No box/cupboard set)</span>`}
+            </div>
+            <button class="btn btn-soft btn-sm" onclick="openMoveModal('${i.id}')">Move</button>
+          </div>
+        `).join("")}
+      `;
+    }
+
+    function openBulkMoveModal() {
+      if (selectedBulkIds.size === 0) { showToast("Select at least one item"); return; }
+      const names = [...selectedBulkIds].map(id => {
+        const it = db.items.find(x => x.id === id);
+        return it ? it.name : "";
+      }).filter(Boolean);
+      document.getElementById("bulkMoveSummary").textContent = `Moving ${names.length} item(s): ${names.slice(0, 3).join(", ")}${names.length > 3 ? "..." : ""}`;
+      document.getElementById("bmNewSubLoc").value = "";
+      document.getElementById("bmSevekari").value = "";
+      document.getElementById("bmNote").value = "";
+      openModal("bulkMoveModal");
+    }
+
+    function confirmBulkMove() {
+      const sevekari = document.getElementById("bmSevekari").value.trim();
+      if (!sevekari) { showToast("Please enter Sevekari name"); return; }
+      const newLoc = document.getElementById("bmNewLoc").value;
+      const newSub = document.getElementById("bmNewSubLoc").value.trim();
+      const note = document.getElementById("bmNote").value.trim();
+      const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      let movedCount = 0;
+      selectedBulkIds.forEach(id => {
+        const item = db.items.find(x => x.id === id);
+        if (item) {
+          item.currLoc = newLoc;
+          if (newSub) item.currSubLoc = newSub;
+          item.lastBy = sevekari;
+          item.updatedAt = today;
+          movedCount++;
+        }
+      });
+      db.logs.unshift({
+        text: `${sevekari} bulk-transferred ${movedCount} item(s) → ${locName(newLoc)}${newSub ? " [" + newSub + "]" : ""}${note ? " (" + note + ")" : ""}`,
+        time: today
+      });
+      selectedBulkIds.clear();
+      saveDB();
+      closeModal("bulkMoveModal");
+      renderAll();
+      showToast(`Transferred ${movedCount} item(s)!`);
     }
 
     function renderAll() {
@@ -1151,6 +1414,7 @@
       renderHome();
       renderStock();
       renderLocations();
+      renderLocationViewer();
       renderNotes();
       renderVendors();
     }
@@ -1158,7 +1422,7 @@
     function openAddItemModal() {
       document.getElementById("itemModalTitle").textContent = "Add Stock Item";
       document.getElementById("editItemId").value = "";
-      ["fCode","fName","fAlias","fSpecs","fSevekari"].forEach(id => document.getElementById(id).value = "");
+      ["fCode","fName","fAlias","fSpecs","fSevekari","fHomeSubLoc","fCurrSubLoc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
       document.getElementById("fQty").value = 1;
       openModal("itemModal");
     }
@@ -1179,6 +1443,8 @@
       document.getElementById("fSpecs").value = i.specs;
       document.getElementById("fHomeLoc").value = i.homeLoc;
       document.getElementById("fCurrLoc").value = i.currLoc;
+      document.getElementById("fHomeSubLoc").value = i.homeSubLoc || "";
+      document.getElementById("fCurrSubLoc").value = i.currSubLoc || "";
       document.getElementById("fSevekari").value = i.lastBy;
       openModal("itemModal");
     }
@@ -1201,7 +1467,9 @@
         condition: document.getElementById("fCondition").value,
         specs: document.getElementById("fSpecs").value.trim(),
         homeLoc: document.getElementById("fHomeLoc").value,
+        homeSubLoc: document.getElementById("fHomeSubLoc").value.trim(),
         currLoc: document.getElementById("fCurrLoc").value,
+        currSubLoc: document.getElementById("fCurrSubLoc").value.trim(),
         lastBy: sevekari,
         updatedAt: today
       };
@@ -1225,6 +1493,7 @@
       document.getElementById("moveItemId").value = i.id;
       document.getElementById("moveItemLabel").textContent = `${i.name} (${i.code})`;
       document.getElementById("mNewLoc").value = i.currLoc;
+      document.getElementById("mNewSubLoc").value = i.currSubLoc || "";
       document.getElementById("mCondition").value = i.condition;
       document.getElementById("mSevekari").value = "";
       document.getElementById("mNote").value = "";
@@ -1237,15 +1506,17 @@
       if (!sevekari) { showToast("Please enter Sevekari name"); return; }
       const item = db.items.find(x => x.id === id);
       const newLoc = document.getElementById("mNewLoc").value;
+      const newSub = document.getElementById("mNewSubLoc").value.trim();
       const cond = document.getElementById("mCondition").value;
       const note = document.getElementById("mNote").value.trim();
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       item.currLoc = newLoc;
+      item.currSubLoc = newSub;
       item.condition = cond;
       item.lastBy = sevekari;
       item.updatedAt = today;
       db.logs.unshift({
-        text: `${sevekari} arranged ${item.name} → ${locName(newLoc)}${note ? " (" + note + ")" : ""}`,
+        text: `${sevekari} arranged ${item.name} → ${locName(newLoc)}${newSub ? " [" + newSub + "]" : ""}${note ? " (" + note + ")" : ""}`,
         time: today
       });
       saveDB();
@@ -1254,21 +1525,119 @@
       showToast("Location & Sevekari logged!");
     }
 
-    function openAddLocationModal() { openModal("locModal"); }
+    function deleteItem(id) {
+      const item = db.items.find(x => x.id === id);
+      if (!item) return;
+      if (!confirm(`Delete "${item.name}" (${item.code})?`)) return;
+      db.items = db.items.filter(x => x.id !== id);
+      const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      db.logs.unshift({ text: `Deleted stock item: ${item.name} (${item.code})`, time: today });
+      saveDB();
+      renderAll();
+      showToast("Item deleted");
+    }
+
+    function openAddLocationModal() {
+      document.getElementById("locModalTitle").textContent = "Add Storage Location";
+      document.getElementById("editLocId").value = "";
+      ["lSite","lRoom","lSlot","lKeyHolder"].forEach(id => document.getElementById(id).value = "");
+      openModal("locModal");
+    }
+    function openEditLocationModal(id) {
+      const l = db.locations.find(x => x.id === id);
+      if (!l) return;
+      document.getElementById("locModalTitle").textContent = "Edit Storage Location";
+      document.getElementById("editLocId").value = l.id;
+      document.getElementById("lSite").value = l.site || "";
+      document.getElementById("lRoom").value = l.room || "";
+      document.getElementById("lSlot").value = l.slot || "";
+      document.getElementById("lKeyHolder").value = l.keyHolder || "";
+      openModal("locModal");
+    }
     function saveLocation() {
       const site = document.getElementById("lSite").value.trim();
       if (!site) { showToast("Enter Site / Address"); return; }
-      db.locations.push({
-        id: "LOC-" + Date.now(),
+      const editId = document.getElementById("editLocId").value;
+      const payload = {
+        id: editId || "LOC-" + Date.now(),
         site,
         room: document.getElementById("lRoom").value.trim() || "Main Room",
         slot: document.getElementById("lSlot").value.trim() || "Rack 1",
         keyHolder: document.getElementById("lKeyHolder").value.trim() || "Open / Mandal"
-      });
+      };
+      if (editId) {
+        const idx = db.locations.findIndex(x => x.id === editId);
+        if (idx !== -1) db.locations[idx] = payload;
+        showToast("Location updated!");
+      } else {
+        db.locations.push(payload);
+        showToast("Location added!");
+      }
       saveDB();
       closeModal("locModal");
       renderAll();
-      showToast("Location added!");
+    }
+    function deleteLocation(id) {
+      const l = db.locations.find(x => x.id === id);
+      if (!l) return;
+      const count = db.items.filter(i => i.currLoc === id || i.homeLoc === id).length;
+      const warn = count > 0
+        ? `Delete "${l.site}"? ${count} item(s) still reference this location.`
+        : `Delete location "${l.site}"?`;
+      if (!confirm(warn)) return;
+      db.locations = db.locations.filter(x => x.id !== id);
+      saveDB();
+      renderAll();
+      showToast("Location deleted");
+    }
+
+    function openAddVolunteerModal() {
+      document.getElementById("volModalTitle").textContent = "Add Sevekari (Volunteer)";
+      document.getElementById("editVolId").value = "";
+      ["volName","volPhone","volRole"].forEach(id => document.getElementById(id).value = "");
+      openModal("volModal");
+    }
+    function openEditVolunteerModal(id) {
+      const v = (db.volunteers || []).find(x => x.id === id);
+      if (!v) return;
+      document.getElementById("volModalTitle").textContent = "Edit Sevekari (Volunteer)";
+      document.getElementById("editVolId").value = v.id;
+      document.getElementById("volName").value = v.name || "";
+      document.getElementById("volPhone").value = v.phone || "";
+      document.getElementById("volRole").value = v.role || "";
+      openModal("volModal");
+    }
+    function saveVolunteer() {
+      const name = document.getElementById("volName").value.trim();
+      if (!name) { showToast("Enter Volunteer Name"); return; }
+      if (!Array.isArray(db.volunteers)) db.volunteers = [];
+      const editId = document.getElementById("editVolId").value;
+      const payload = {
+        id: editId || "VOL-" + Date.now(),
+        name,
+        phone: document.getElementById("volPhone").value.trim(),
+        role: document.getElementById("volRole").value.trim()
+      };
+      if (editId) {
+        const idx = db.volunteers.findIndex(x => x.id === editId);
+        if (idx !== -1) db.volunteers[idx] = payload;
+        showToast("Volunteer updated!");
+      } else {
+        db.volunteers.push(payload);
+        showToast("Volunteer added!");
+      }
+      saveDB();
+      closeModal("volModal");
+      renderAll();
+    }
+    function deleteVolunteer(id) {
+      const v = (db.volunteers || []).find(x => x.id === id);
+      if (!v) return;
+      if (!confirm(`Delete volunteer "${v.name}"?`)) return;
+      db.volunteers = db.volunteers.filter(x => x.id !== id);
+      saveDB();
+      renderAll();
+      showToast("Volunteer deleted");
     }
 
     function addInstruction() {
@@ -1287,21 +1656,54 @@
       showToast("Instruction saved!");
     }
 
-    function openAddVendorModal() { openModal("vendorModal"); }
+    function openAddVendorModal() {
+      document.getElementById("vendorModalTitle").textContent = "Add Vendor / Supplier";
+      document.getElementById("editVendorId").value = "";
+      ["vName","vPhone","vRate"].forEach(id => document.getElementById(id).value = "");
+      openModal("vendorModal");
+    }
+    function openEditVendorModal(id) {
+      const v = db.vendors.find(x => x.id === id);
+      if (!v) return;
+      document.getElementById("vendorModalTitle").textContent = "Edit Vendor / Supplier";
+      document.getElementById("editVendorId").value = v.id;
+      document.getElementById("vName").value = v.name || "";
+      document.getElementById("vType").value = v.type || "Chairs & Tables Rental";
+      document.getElementById("vPhone").value = v.phone || "";
+      document.getElementById("vRate").value = v.rate || "";
+      openModal("vendorModal");
+    }
     function saveVendor() {
       const name = document.getElementById("vName").value.trim();
       if (!name) { showToast("Enter Vendor Name"); return; }
-      db.vendors.push({
-        id: "V-" + Date.now(),
+      const editId = document.getElementById("editVendorId").value;
+      const payload = {
+        id: editId || "V-" + Date.now(),
         name,
         type: document.getElementById("vType").value,
         phone: document.getElementById("vPhone").value.trim(),
         rate: document.getElementById("vRate").value.trim()
-      });
+      };
+      if (editId) {
+        const idx = db.vendors.findIndex(x => x.id === editId);
+        if (idx !== -1) db.vendors[idx] = payload;
+        showToast("Vendor updated!");
+      } else {
+        db.vendors.push(payload);
+        showToast("Vendor saved!");
+      }
       saveDB();
       closeModal("vendorModal");
       renderAll();
-      showToast("Vendor saved!");
+    }
+    function deleteVendor(id) {
+      const v = db.vendors.find(x => x.id === id);
+      if (!v) return;
+      if (!confirm(`Delete vendor "${v.name}"?`)) return;
+      db.vendors = db.vendors.filter(x => x.id !== id);
+      saveDB();
+      renderAll();
+      showToast("Vendor deleted");
     }
 
     function shareWhatsAppSummary() {
