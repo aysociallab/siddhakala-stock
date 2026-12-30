@@ -418,6 +418,38 @@
       margin-bottom: 8px;
       font-size: 13px;
     }
+    .standby-banner {
+      display: none;
+      position: sticky;
+      top: 76px;
+      z-index: 38;
+      background: #FEF3C7;
+      border-bottom: 2px solid #D97706;
+      color: #92400E;
+      padding: 9px 14px;
+      font-size: 12.5px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+    }
+    .standby-banner.show {
+      display: flex;
+      animation: fadeIn 0.2s ease;
+    }
+    .standby-banner .sync-cta {
+      background: #D97706;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+    }
     .toast {
       position: fixed;
       top: 72px;
@@ -452,6 +484,12 @@
       <button id="syncStatusBtn" onclick="pullFromSheet(true)" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.35); color:#fff; border-radius:12px; padding:2px 8px; font-size:10.5px; font-weight:700; cursor:pointer;">● Local Mode</button>
     </div>
   </header>
+
+  <!-- Smart Standby Sync Reminder Banner -->
+  <div id="standbyBanner" class="standby-banner">
+    <span id="standbyBannerText">⚠ App was on standby — tap to get latest stock</span>
+    <button class="sync-cta" onclick="manualStandbySync()">↻ Sync Now</button>
+  </div>
 
   <div id="toast" class="toast"></div>
 
@@ -1015,6 +1053,39 @@
     let isSyncing = false;
     let lastSyncedAt = "";
     let syncTimer = null;
+    let hiddenAt = null;
+    const STANDBY_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
+
+    function showStandbyBanner(msg) {
+      const b = document.getElementById("standbyBanner");
+      const t = document.getElementById("standbyBannerText");
+      if (!b || !sheetUrl) return;
+      if (t && msg) t.textContent = msg;
+      b.classList.add("show");
+    }
+
+    function hideStandbyBanner() {
+      const b = document.getElementById("standbyBanner");
+      if (b) b.classList.remove("show");
+    }
+
+    function manualStandbySync() {
+      hideStandbyBanner();
+      pullFromSheet(true);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+      } else if (hiddenAt && (Date.now() - hiddenAt) >= STANDBY_THRESHOLD_MS) {
+        showStandbyBanner(lang === "mr"
+          ? "⚠ अ‍ॅप स्टँडबायवर होते — नवीन माहितीसाठी सिंक करा"
+          : "⚠ App was on standby — tap to get latest stock");
+        hiddenAt = null;
+      } else {
+        hiddenAt = null;
+      }
+    });
 
     function updateSyncUI(state, label) {
       const btn = document.getElementById("syncStatusBtn");
@@ -1126,6 +1197,7 @@
     if (lastSev) populateSevekariSelects({ noteAuthor: lastSev, fSevekari: lastSev, mSevekari: lastSev, bmSevekari: lastSev });
           }
           lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          hideStandbyBanner();
           updateSyncUI("ok", `Status: Live Sheet • Last synced ${lastSyncedAt}`);
           if (showMsg) showToast(hasRemoteData ? "Pulled latest from Sheet!" : "Sheet is empty — tap Push to seed data");
         } else {
@@ -1133,6 +1205,7 @@
         }
       } catch (err) {
         updateSyncUI("error", "Status: Offline or URL error — showing cached data");
+        showStandbyBanner(lang === "mr" ? "⚠ ऑफलाइन / सिंक अयशस्वी — पुन्हा प्रयत्न करा" : "⚠ Sync failed — showing cached data");
         if (showMsg) showToast("Could not connect to Google Sheet");
       } finally {
         isSyncing = false;
