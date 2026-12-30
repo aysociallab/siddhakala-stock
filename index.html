@@ -1823,9 +1823,7 @@
         locName(i.currLoc), i.currSubLoc || "", locName(i.homeLoc), i.homeSubLoc || "",
         i.lastBy || "", i.updatedAt || ""
       ].map(esc).join(","));
-      const csv = "﻿" + headers.map(esc).join(",") + "
-" + rows.join("
-");
+      const csv = "\uFEFF" + headers.map(esc).join(",") + "\n" + rows.join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -1842,18 +1840,12 @@
       }
       const locId = document.getElementById("exportLocFilter").value;
       const itemName = document.getElementById("exportItemFilter").value;
-      let msg = `*Siddhakala Bhajini Mandal — Stock Report*
-`;
-      if (locId) msg += `Location: ${locName(locId)}
-`;
-      if (itemName) msg += `Item: ${itemName}
-`;
-      msg += `Total Items: ${list.length}
-
-`;
+      let msg = `*Siddhakala Bhajini Mandal — Stock Report*\n`;
+      if (locId) msg += `Location: ${locName(locId)}\n`;
+      if (itemName) msg += `Item: ${itemName}\n`;
+      msg += `Total Items: ${list.length}\n\n`;
       list.forEach(i => {
-        msg += `• *${i.name}* (${i.code}) — Qty: ${i.qty} | ${locName(i.currLoc)}${i.currSubLoc ? " [" + i.currSubLoc + "]" : ""}
-`;
+        msg += `• *${i.name}* (${i.code}) — Qty: ${i.qty} | ${locName(i.currLoc)}${i.currSubLoc ? " [" + i.currSubLoc + "]" : ""}\n`;
       });
       window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
     }
