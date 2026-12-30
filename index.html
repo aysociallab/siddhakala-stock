@@ -563,7 +563,7 @@
         <label data-i18n="lblInstruction">Instruction Message</label>
         <textarea id="noteText" placeholder="e.g., Keep harmonium & mics on upper shelf during monsoon..."></textarea>
         <label data-i18n="lblSevekariName">Added by (Sevekari Name)</label>
-        <input type="text" id="noteAuthor" placeholder="e.g., Rajesh Kulkarni" />
+        <select id="noteAuthor"></select>
         <button class="btn btn-primary btn-full" style="margin-top:10px;" onclick="addInstruction()" data-i18n="btnSaveNote">Save Instruction</button>
       </div>
 
@@ -698,7 +698,7 @@
       <label>Current Sub-Location (Box / Cupboard No., e.g. PC Kapat 1)</label>
       <input type="text" id="fCurrSubLoc" placeholder="e.g., PC Kapat 1 / Blue Box #2" />
       <label>Sevekari Responsible (Arranged / Stored by) *</label>
-      <input type="text" id="fSevekari" placeholder="Enter volunteer name" />
+      <select id="fSevekari"></select>
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveItem()">Save Stock Item</button>
     </div>
   </div>
@@ -735,7 +735,7 @@
         <option>Out of Service</option>
       </select>
       <label>Sevekari Name (Who arranged this?) *</label>
-      <input type="text" id="mSevekari" placeholder="e.g., Pradeep Joshi" />
+      <select id="mSevekari"></select>
       <label>Quick Note (optional)</label>
       <input type="text" id="mNote" placeholder="e.g., Kept on top shelf in dry bag" />
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="confirmMove()">Confirm & Log Responsibility</button>
@@ -755,7 +755,7 @@
       <label>New Sub-Location (Box / Cupboard No., optional)</label>
       <input type="text" id="bmNewSubLoc" placeholder="e.g., PC Kapat 1 (leave blank to keep each item's current sub-location)" />
       <label>Sevekari Name (Who transferred these?) *</label>
-      <input type="text" id="bmSevekari" placeholder="e.g., Pradeep Joshi" />
+      <select id="bmSevekari"></select>
       <label>Quick Note (optional)</label>
       <input type="text" id="bmNote" placeholder="e.g., Shifted after Sunday Bhajan" />
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="confirmBulkMove()">Confirm Bulk Transfer</button>
@@ -826,6 +826,30 @@
       <label>सेवा (एकापेक्षा जास्त निवडू शकता) *</label>
       <div id="volSevaChips" class="seva-chip-grid"></div>
       <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveVolunteer()">Save Volunteer</button>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Instruction / Note -->
+  <div class="modal-backdrop" id="noteModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>सूचना बदला / Edit Note</h3>
+        <button class="close-btn" onclick="closeModal('noteModal')">×</button>
+      </div>
+      <input type="hidden" id="editNoteId" />
+      <label>Category</label>
+      <select id="editNoteCategory">
+        <option value="Storage & Care">Storage & Care (साठवणूक व काळजी)</option>
+        <option value="Pre-Event Check">Pre-Event Check (कार्यक्रमापूर्वी)</option>
+        <option value="Audio / Electrical">Audio / Electrical (ध्वनी व वीज)</option>
+        <option value="Transport / Return">Transport / Return (वाहतूक व परतफेड)</option>
+        <option value="General">General (सामान्य सूचना)</option>
+      </select>
+      <label>Instruction Message</label>
+      <textarea id="editNoteText"></textarea>
+      <label>Added by (Sevekari)</label>
+      <select id="editNoteAuthor"></select>
+      <button class="btn btn-primary btn-full" style="margin-top:14px;" onclick="saveEditedNote()">Save Note Changes</button>
     </div>
   </div>
 
@@ -1169,6 +1193,25 @@
     function openModal(id) { document.getElementById(id).classList.add("open"); }
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
+    function populateSevekariSelects(selectedMap = {}) {
+      const names = ["सेवेकरी"];
+      (db.volunteers || []).forEach(v => {
+        if (v && v.name && !names.includes(v.name)) names.push(v.name);
+      });
+      const baseOpts = names.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join("");
+      ["noteAuthor", "editNoteAuthor", "fSevekari", "mSevekari", "bmSevekari"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const desired = selectedMap[id] !== undefined ? selectedMap[id] : el.value;
+        let opts = baseOpts;
+        if (desired && !names.includes(desired)) {
+          opts = `<option value="${String(desired).replace(/"/g, '&quot;')}">${desired}</option>` + baseOpts;
+        }
+        el.innerHTML = opts;
+        el.value = desired && (names.includes(desired) || true) ? (desired || "सेवेकरी") : "सेवेकरी";
+      });
+    }
+
     function populateLocSelects() {
       const opts = db.locations.map(l => `<option value="${l.id}">${l.site}</option>`).join("");
       ["fHomeLoc", "fCurrLoc", "mNewLoc", "bmNewLoc"].forEach(id => {
@@ -1201,6 +1244,7 @@
         if (prev && db.locations.some(l => l.id === prev)) volLoc.value = prev;
       }
       updateExportPreview();
+      populateSevekariSelects();
     }
 
     function renderHome() {
@@ -1330,9 +1374,38 @@
             <span>${n.category}</span><span>${n.date}</span>
           </div>
           <div style="margin:4px 0; font-size:13.5px;">${n.text}</div>
-          <div style="font-size:11px; color:#713F12;">— Sevekari: ${n.author}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+            <span style="font-size:11px; color:#713F12;">— Sevekari: ${n.author || "सेवेकरी"}</span>
+            <button class="btn btn-soft btn-sm" onclick="openEditNoteModal('${n.id}')">Edit</button>
+          </div>
         </div>
       `).join("");
+    }
+
+    function openEditNoteModal(id) {
+      const n = db.notes.find(x => x.id === id);
+      if (!n) return;
+      document.getElementById("editNoteId").value = n.id;
+      document.getElementById("editNoteCategory").value = n.category || "General";
+      document.getElementById("editNoteText").value = n.text || "";
+      populateSevekariSelects({ editNoteAuthor: n.author || "सेवेकरी" });
+      openModal("noteModal");
+    }
+
+    function saveEditedNote() {
+      const id = document.getElementById("editNoteId").value;
+      const text = document.getElementById("editNoteText").value.trim();
+      if (!text) { showToast("Please type an instruction"); return; }
+      const n = db.notes.find(x => x.id === id);
+      if (!n) return;
+      n.category = document.getElementById("editNoteCategory").value;
+      n.text = text;
+      n.author = document.getElementById("editNoteAuthor").value || "सेवेकरी";
+      n.date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      saveDB();
+      closeModal("noteModal");
+      renderAll();
+      showToast("Note updated!");
     }
 
     function renderVendors() {
@@ -1434,14 +1507,13 @@
       }).filter(Boolean);
       document.getElementById("bulkMoveSummary").textContent = `Moving ${names.length} item(s): ${names.slice(0, 3).join(", ")}${names.length > 3 ? "..." : ""}`;
       document.getElementById("bmNewSubLoc").value = "";
-      document.getElementById("bmSevekari").value = "";
+      populateSevekariSelects({ bmSevekari: "सेवेकरी" });
       document.getElementById("bmNote").value = "";
       openModal("bulkMoveModal");
     }
 
     function confirmBulkMove() {
-      const sevekari = document.getElementById("bmSevekari").value.trim();
-      if (!sevekari) { showToast("Please enter Sevekari name"); return; }
+      const sevekari = (document.getElementById("bmSevekari").value || "").trim() || "सेवेकरी";
       const newLoc = document.getElementById("bmNewLoc").value;
       const newSub = document.getElementById("bmNewSubLoc").value.trim();
       const note = document.getElementById("bmNote").value.trim();
@@ -1481,7 +1553,8 @@
     function openAddItemModal() {
       document.getElementById("itemModalTitle").textContent = "Add Stock Item";
       document.getElementById("editItemId").value = "";
-      ["fCode","fName","fAlias","fSpecs","fSevekari","fHomeSubLoc","fCurrSubLoc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      ["fCode","fName","fAlias","fSpecs","fHomeSubLoc","fCurrSubLoc"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      populateSevekariSelects({ fSevekari: "सेवेकरी" });
       document.getElementById("fQty").value = 1;
       openModal("itemModal");
     }
@@ -1504,14 +1577,14 @@
       document.getElementById("fCurrLoc").value = i.currLoc;
       document.getElementById("fHomeSubLoc").value = i.homeSubLoc || "";
       document.getElementById("fCurrSubLoc").value = i.currSubLoc || "";
-      document.getElementById("fSevekari").value = i.lastBy;
+      populateSevekariSelects({ fSevekari: i.lastBy || "सेवेकरी" });
       openModal("itemModal");
     }
 
     function saveItem() {
       const code = document.getElementById("fCode").value.trim();
       const name = document.getElementById("fName").value.trim();
-      const sevekari = document.getElementById("fSevekari").value.trim() || "Mandal Sevekari";
+      const sevekari = (document.getElementById("fSevekari").value || "").trim() || "सेवेकरी";
       if (!code || !name) { showToast("Please enter Item Code & Name"); return; }
       const editId = document.getElementById("editItemId").value;
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
@@ -1562,15 +1635,14 @@
       document.getElementById("mNewLoc").value = i.currLoc;
       document.getElementById("mNewSubLoc").value = i.currSubLoc || "";
       document.getElementById("mCondition").value = i.condition;
-      document.getElementById("mSevekari").value = "";
+      populateSevekariSelects({ mSevekari: "सेवेकरी" });
       document.getElementById("mNote").value = "";
       openModal("moveModal");
     }
 
     function confirmMove() {
       const id = document.getElementById("moveItemId").value;
-      const sevekari = document.getElementById("mSevekari").value.trim();
-      if (!sevekari) { showToast("Please enter Sevekari name"); return; }
+      const sevekari = (document.getElementById("mSevekari").value || "").trim() || "सेवेकरी";
       const item = db.items.find(x => x.id === id);
       if (!item) return;
       const avail = Math.max(0, Number(item.qty) || 0);
@@ -1803,7 +1875,7 @@
 
     function addInstruction() {
       const text = document.getElementById("noteText").value.trim();
-      const author = document.getElementById("noteAuthor").value.trim() || "Mandal Sevekari";
+      const author = (document.getElementById("noteAuthor").value || "").trim() || "सेवेकरी";
       if (!text) { showToast("Please type an instruction"); return; }
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       db.notes.unshift({
